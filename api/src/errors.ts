@@ -14,6 +14,7 @@ export class HttpError extends Error {
 
 export const notFound = (what: string) => new HttpError(404, 'not_found', `${what} nuk u gjet`);
 export const titleExists = () => new HttpError(409, 'title_exists', 'Një libër me këtë titull ekziston tashmë');
+export const idExists = (what: string) => new HttpError(409, 'id_exists', `${what} me këtë id ekziston tashmë`);
 
 // Lets async route handlers throw; Express 4 would otherwise miss rejected promises.
 export const route =
@@ -36,9 +37,10 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json({ error: 'invalid_json', message: 'JSON i pavlefshëm' });
     return;
   }
-  // Postgres constraint errors that slipped past validation.
-  if (err?.code === '23505' && err?.constraint === 'books_title_key_unique') {
-    res.status(409).json({ error: 'title_exists', message: 'Një libër me këtë titull ekziston tashmë' });
+  // Unique violations that slipped past the service checks (two requests at the same moment).
+  if (err?.code === '23505') {
+    const e = err.constraint === 'books_title_key_unique' ? titleExists() : idExists('Një rekord');
+    res.status(e.status).json({ error: e.code, message: e.message });
     return;
   }
   if (err?.code === '23503') {

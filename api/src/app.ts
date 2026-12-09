@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import { corsFor } from './cors.js';
 import type { Db } from './db.js';
 import { errorHandler, HttpError } from './errors.js';
+import { bookRoutes } from './routes/books.js';
 import { healthRoutes } from './routes/health.js';
 
 export interface AppOptions {
@@ -23,6 +24,7 @@ export function createApp(db: Db, opts: AppOptions = {}): Express {
   });
 
   app.use('/api/health', healthRoutes(db));
+  app.use('/api/books', bookRoutes(db));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not_found', 'Kjo adresë nuk ekziston')));
   app.use('/api', errorHandler);

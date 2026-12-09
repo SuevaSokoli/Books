@@ -229,12 +229,12 @@ Each sentence is true or false, and each one has exactly one test (`api/tests/`,
 Checklist (ticked when its test passes):
 - [x] AC1 health 200 when the database answers
 - [x] AC2 health 503 when the database query fails
-- [ ] AC3 create a book (tidied title, empty author, `readerCount: 0`)
-- [ ] AC4 missing, blank or too long title → 400, nothing created
-- [ ] AC5 same title in other case or accents → 409
-- [ ] AC6 get one book with `readerCount`; unknown id → 404
-- [ ] AC7 rename a book; another book's title → 409
-- [ ] AC8 delete a book and its reading records, `deletedReads` correct
+- [x] AC3 create a book (tidied title, empty author, `readerCount: 0`)
+- [x] AC4 missing, blank or too long title → 400, nothing created
+- [x] AC5 same title in other case or accents → 409
+- [x] AC6 get one book with `readerCount`; unknown id → 404
+- [x] AC7 rename a book; another book's title → 409
+- [x] AC8 delete a book and its reading records, `deletedReads` correct
 - [ ] AC9 marking the same pupil and book twice → one record, `added: 0`
 - [ ] AC10 unknown book or pupil → 404, nothing saved
 - [ ] AC11 deleting a pupil deletes their reading records
