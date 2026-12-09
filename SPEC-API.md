@@ -195,7 +195,7 @@ State body: `{ version: 1, pupils, books, reads, loans, settings }`. Books here 
 
 ## 6. Out of scope (this time)
 
-- Logins, users and permissions. The API assumes one teacher on a trusted network.
+- Logins, users and permissions. The API assumes one teacher on a trusted network, so it **must not be deployed online yet** (see §8: the app will be used outside the school network, so login is the next step).
 - More than one class, or more than one teacher.
 - Live sync between open tabs or devices: other tabs see changes after a refresh.
 - Offline use and the PWA (the frontend needs the API to be reachable).
@@ -252,7 +252,7 @@ Checklist (ticked when its test passes):
 | **Undo = `PUT /api/state` with the earlier snapshot** | The frontend already keeps snapshots; one transactional "replace everything" endpoint covers undo and import, with no inverse operation per action. Fine at class size (< 50 KB). |
 | Re-marking a read is **not an error** (`added: 0`) | "Mark the whole class" must work even when some children already have the book. |
 | Small SQL migration runner instead of a library | Plain `.sql` files that anyone can read; about 40 lines of code. |
-| Express also serves `web/` | One address (`localhost:3000`), no CORS and nothing extra to start. |
+| Express also serves `web/` | One address (`localhost:3000`): the frontend's own calls are same-origin, and there is nothing extra to start. |
 | A separate `lexojme_test` database | Tests empty the tables; they must never touch the class's data. |
 | Run TypeScript with `tsx`, without a build step | Fewer moving parts for a school project; the types are still checked with `npm run typecheck`. |
 | `TZ=Europe/Tirane` in the container | Otherwise a book marked at 00:30 would be dated yesterday (the container runs in UTC). |
@@ -260,10 +260,15 @@ Checklist (ticked when its test passes):
 | CORS allowed only for `CORS_ORIGIN` (default `http://localhost:3000`), with a small middleware instead of the `cors` package | Course rule; the frontend is served from the same address, so nothing else needs access. No extra package. |
 | `/api/health` answers **503** when the database is down | The requirement is "200 only when the database answers". 503 Service Unavailable is the standard code for that, and it is the only status outside the usual list (200, 201, 204, 400, 404, 409, 500). Its body still uses the one error format. |
 
-**Limits I chose myself (not from Ms Dervishi; confirm or change):** title ≤ 200 and author ≤ 120 characters, name ≤ 100, class name ≤ 20, goal 1–100000, at most 100 pupils per `POST /api/pupils` and 200 per `POST /api/reads`, ids ≤ 64 characters, the `Europe/Tirane` time zone. The rules in §4 come from the existing frontend (`web/js/store.js`), so they describe what the app already does.
+**Limits I chose myself (not from Ms Dervishi; shown to the user on 2026-12-09 with no changes asked):** title ≤ 200 and author ≤ 120 characters, name ≤ 100, class name ≤ 20, goal 1–100000, at most 100 pupils per `POST /api/pupils` and 200 per `POST /api/reads`, ids ≤ 64 characters, the `Europe/Tirane` time zone. The rules in §4 come from the existing frontend (`web/js/store.js`), so they describe what the app already does.
+
+### Answered questions (2026-12-09)
+| Question | Answer | What it means for the API |
+|---|---|---|
+| Several classes? | Not specified by the client. | Build for **one class**, as now. A `classes` table would come with a new migration if it is ever asked for. |
+| Will the app run outside the school network? | **Yes.** | The app must not be put on the internet without a **login** and HTTPS. This assignment runs only locally (`docker compose up`), so login stays out of scope for now and is the first open question below. |
+| Offline use? | No: needing the server is fine. | The frontend loads everything from `GET /api/state`; no `localStorage` cache. |
+| Server confirmation when deleting a book with records? | Whichever is simplest. | **No server confirmation.** `DELETE /api/books/:id` deletes at once; the frontend keeps its confirmation dialog and its "Zhbëj" (undo). |
 
 ### Open questions
-1. Will the teacher ever need **several classes** (e.g. next year 4B)? That would add a `classes` table and a class id on every row.
-2. Will the app run **outside the school network**? Then it needs a login before anything else.
-3. Should the app keep working **offline** (cache in `localStorage`, sync later) or is "needs the server" acceptable?
-4. When a book is deleted, should the server ask for confirmation (e.g. `?confirm=true`) if it has reading records, or is the frontend's confirmation plus undo enough?
+1. **Login before going online:** when should it be built (this assignment or the next one), and how: one teacher password in `.env`, or real user accounts?
