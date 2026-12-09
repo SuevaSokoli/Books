@@ -238,7 +238,7 @@ Checklist (ticked when its test passes):
 - [x] AC9 marking the same pupil and book twice → one record, `added: 0`
 - [x] AC10 unknown book or pupil → 404, nothing saved
 - [x] AC11 deleting a pupil deletes their reading records
-- [ ] AC12 `PUT /api/state` then `GET /api/state` gives the same data
+- [x] AC12 `PUT /api/state` then `GET /api/state` gives the same data
 - [x] AC13 the API survives a database restart and health is 200 again afterwards
 
 ---
@@ -263,7 +263,7 @@ Checklist (ticked when its test passes):
 | CORS allowed only for `CORS_ORIGIN` (default `http://localhost:3000`), with a small middleware instead of the `cors` package | Course rule; the frontend is served from the same address, so nothing else needs access. No extra package. |
 | `/api/health` answers **503** when the database is down | The requirement is "200 only when the database answers". 503 Service Unavailable is the standard code for that, and it is the only status outside the usual list (200, 201, 204, 400, 404, 409, 500). Its body still uses the one error format. |
 
-**Limits I chose myself (not from Ms Dervishi; shown to the user on 2026-12-09 with no changes asked):** title ≤ 200 and author ≤ 120 characters, name ≤ 100, class name ≤ 20, goal 1–100000, at most 100 pupils per `POST /api/pupils` and 200 per `POST /api/reads`, ids ≤ 64 characters, the `Europe/Tirane` time zone. The rules in §4 come from the existing frontend (`web/js/store.js`), so they describe what the app already does.
+**Limits I chose myself (not from Ms Dervishi; shown to the user on 2026-12-09 with no changes asked):** title ≤ 200 and author ≤ 120 characters, name ≤ 100, class name ≤ 20, goal 1–100000, at most 100 pupils per `POST /api/pupils` and 200 per `POST /api/reads`, a `PUT /api/state` body of at most 500 pupils, 5000 books, 100000 reading records and 10000 loans (2 MB), ids ≤ 64 characters, the `Europe/Tirane` time zone. The rules in §4 come from the existing frontend (`web/js/store.js`), so they describe what the app already does.
 
 ### Answered questions (2026-12-09)
 | Question | Answer | What it means for the API |

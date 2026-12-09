@@ -8,6 +8,7 @@ import { loanRoutes } from './routes/loans.js';
 import { pupilRoutes } from './routes/pupils.js';
 import { readRoutes } from './routes/reads.js';
 import { settingsRoutes } from './routes/settings.js';
+import { stateRoutes } from './routes/state.js';
 
 export interface AppOptions {
   corsOrigin?: string;
@@ -33,6 +34,7 @@ export function createApp(db: Db, opts: AppOptions = {}): Express {
   app.use('/api/reads', readRoutes(db));
   app.use('/api/loans', loanRoutes(db));
   app.use('/api/settings', settingsRoutes(db));
+  app.use('/api/state', stateRoutes(db));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not_found', 'Kjo adresë nuk ekziston')));
   app.use('/api', errorHandler);

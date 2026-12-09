@@ -61,7 +61,7 @@ export const StateSnapshot = z.object({
         id: Id,
         name: requiredText(100),
         gender: Gender.nullish(),
-        colorIndex: z.number().int().min(0).max(7).default(0),
+        colorIndex: z.number().int().min(0).max(7).optional(), // missing: given by position
         createdAt: IsoDate.optional(),
       }),
     )
@@ -78,14 +78,7 @@ export const StateSnapshot = z.object({
     .max(5000),
   reads: z.array(z.object({ pupilId: Id, bookId: Id, date: IsoDate })).max(100000),
   loans: z.array(z.object({ bookId: Id, pupilId: Id, date: IsoDate })).max(10000).default([]),
-  settings: z
-    .object({
-      className: requiredText(20).catch('3B'),
-      goal: z.number().int().min(1).max(100000).catch(150),
-      isDemo: z.boolean().catch(false),
-      lastBookId: Id.nullish(),
-    })
-    .partial()
-    .default({}),
+  // Missing fields get the defaults (old backups); wrong values are a 400, never silently replaced.
+  settings: SettingsUpdate.default({}),
 });
 export type StateSnapshot = z.infer<typeof StateSnapshot>;

@@ -3,6 +3,7 @@ import { tx, type Db, type Queryable } from '../db.js';
 import { HttpError } from '../errors.js';
 import { tidy, titleKey, today } from '../normalize.js';
 import * as repo from '../repositories/state.js';
+import { toApi } from './pupils.js';
 import type { StateSnapshot } from '../schemas.js';
 import { buildDemo } from '../db/demo-data.js';
 
@@ -13,8 +14,7 @@ export async function getState(q: Queryable) {
   const s = await repo.selectAll(q);
   return {
     version: 1,
-    // A pupil without a gender has no "gender" field, as in the old localStorage state.
-    pupils: s.pupils.map(({ gender, ...p }) => (gender ? { ...p, gender } : p)),
+    pupils: s.pupils.map(toApi),
     books: s.books,
     reads: s.reads,
     loans: s.loans,
@@ -63,7 +63,7 @@ export async function replaceState(db: Db, s: StateSnapshot) {
   const valid = (r: { pupilId: string; bookId: string }) => pids.has(r.pupilId) && bids.has(r.bookId);
   const reads = firstById(s.reads.filter(valid), (r) => `${r.pupilId}|${r.bookId}`);
   const loans = firstById(s.loans.filter(valid), (l) => `${l.pupilId}|${l.bookId}`);
-  const st = { ...DEFAULT_SETTINGS, ...s.settings };
+  const st = { ...DEFAULT_SETTINGS, ...s.settings }; // fields the snapshot leaves out keep the defaults
   const settings = {
     className: st.className,
     goal: st.goal,
