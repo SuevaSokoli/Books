@@ -4,6 +4,10 @@ import type { Db } from './db.js';
 import { errorHandler, HttpError } from './errors.js';
 import { bookRoutes } from './routes/books.js';
 import { healthRoutes } from './routes/health.js';
+import { loanRoutes } from './routes/loans.js';
+import { pupilRoutes } from './routes/pupils.js';
+import { readRoutes } from './routes/reads.js';
+import { settingsRoutes } from './routes/settings.js';
 
 export interface AppOptions {
   corsOrigin?: string;
@@ -25,6 +29,10 @@ export function createApp(db: Db, opts: AppOptions = {}): Express {
 
   app.use('/api/health', healthRoutes(db));
   app.use('/api/books', bookRoutes(db));
+  app.use('/api/pupils', pupilRoutes(db));
+  app.use('/api/reads', readRoutes(db));
+  app.use('/api/loans', loanRoutes(db));
+  app.use('/api/settings', settingsRoutes(db));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'not_found', 'Kjo adresë nuk ekziston')));
   app.use('/api', errorHandler);

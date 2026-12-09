@@ -113,4 +113,5 @@ Also:
 - Don't turn dates into `Date` objects: time zones shift them by a day.
 - A `pg` pool without `pool.on('error', …)` crashes the whole API when the database restarts. Keep the listener in `createPool()` (AC13).
 - The running API doesn't reload changed code: after editing `api/src`, run `docker compose restart api` before checking by hand. Tests always load fresh code, so "tests pass" doesn't prove the running server is current.
+- A test that expects 404 can pass before the route exists (the catch-all 404 answers). Run new tests before writing the code and check that each one fails for the right reason; a 404 test also needs a valid request that succeeds (see AC10).
 - In this shell, Docker may be missing from PATH right after install: reload PATH from the machine and user settings rather than assuming Docker isn't there.

@@ -235,9 +235,9 @@ Checklist (ticked when its test passes):
 - [x] AC6 get one book with `readerCount`; unknown id → 404
 - [x] AC7 rename a book; another book's title → 409
 - [x] AC8 delete a book and its reading records, `deletedReads` correct
-- [ ] AC9 marking the same pupil and book twice → one record, `added: 0`
-- [ ] AC10 unknown book or pupil → 404, nothing saved
-- [ ] AC11 deleting a pupil deletes their reading records
+- [x] AC9 marking the same pupil and book twice → one record, `added: 0`
+- [x] AC10 unknown book or pupil → 404, nothing saved
+- [x] AC11 deleting a pupil deletes their reading records
 - [ ] AC12 `PUT /api/state` then `GET /api/state` gives the same data
 - [x] AC13 the API survives a database restart and health is 200 again afterwards
 
