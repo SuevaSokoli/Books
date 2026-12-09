@@ -255,6 +255,7 @@ Checklist (ticked when its test passes):
 | Re-marking a read is **not an error** (`added: 0`) | "Mark the whole class" must work even when some children already have the book. |
 | Small SQL migration runner instead of a library | Plain `.sql` files that anyone can read; about 40 lines of code. |
 | Express also serves `web/` | One address (`localhost:3000`): the frontend's own calls are same-origin, and there is nothing extra to start. |
+| The sample class is loaded automatically **only into a brand-new database** (when `001_init.sql` was just applied); `npm run seed` reloads it on demand | Seeding "whenever the database is empty" would bring the demo back after the teacher clears everything on purpose and the container restarts. |
 | A separate `lexojme_test` database | Tests empty the tables; they must never touch the class's data. |
 | Run TypeScript with `tsx`, without a build step | Fewer moving parts for a school project; the types are still checked with `npm run typecheck`. |
 | `TZ=Europe/Tirane` in the container | Otherwise a book marked at 00:30 would be dated yesterday (the container runs in UTC). |

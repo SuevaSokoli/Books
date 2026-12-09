@@ -12,7 +12,7 @@
     "dev": "tsx watch src/server.ts",
     "migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/db/seed.ts",
-    "seed:if-empty": "tsx src/db/seed.ts --if-empty",
+    "db:setup": "tsx src/db/setup.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

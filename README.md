@@ -21,7 +21,7 @@ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. On first start the API runs the migrations and loads the sample class (28 fictional pupils, 15 books).
+Open **http://localhost:3000**. On every start the API applies any new migrations. On the very first start (a brand-new database) it also loads the sample class: 28 fictional pupils and 15 books. Clearing the data in the app is permanent: restarting doesn't bring the sample back (use `npm run seed` for that).
 
 Check that it works:
 ```bash

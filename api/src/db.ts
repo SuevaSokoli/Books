@@ -5,6 +5,8 @@ pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
 
 export type Db = pg.Pool;
 export type Client = pg.PoolClient;
+// Repositories accept either: the pool for single queries, a client inside a transaction.
+export type Queryable = Db | Client;
 
 export function createPool(connectionString: string): Db {
   const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 3000 });

@@ -20,6 +20,8 @@ services:
   api:
     build: ./api
     env_file: .env
+    # Migrations (+ sample class on a brand-new database), then the API.
+    command: ["sh", "-c", "npm run db:setup && npm start"]
     environment:
       TZ: Europe/Tirane
       WEB_DIR: /web

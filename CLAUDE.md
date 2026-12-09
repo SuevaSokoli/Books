@@ -57,7 +57,8 @@ Run from the repo root (PowerShell or bash).
 | Stop / wipe data | `docker compose down` / `docker compose down -v` |
 | Tests | `docker compose exec api npm test` |
 | Type check | `docker compose exec api npm run typecheck` |
-| Migrate / reseed | `docker compose exec api npm run migrate` / `docker compose exec api npm run seed` |
+| Migrate / reseed | `docker compose exec api npm run migrate` / `docker compose exec api npm run seed` (replaces everything with the sample class) |
+| Startup (run by Compose) | `npm run db:setup`: migrations, plus the sample class on a brand-new database only |
 | Logs | `docker compose logs -f api` |
 | Load code changes into the running API | `docker compose restart api` (or `docker compose up --build` after changing `package.json`) |
 | Quality gate | `docker compose exec api npm run typecheck` and `docker compose exec api npm test`, both clean |
