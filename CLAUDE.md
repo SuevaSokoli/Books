@@ -61,6 +61,7 @@ Run from the repo root (PowerShell or bash).
 | Startup (run by Compose) | `npm run db:setup`: migrations, plus the sample class on a brand-new database only |
 | Logs | `docker compose logs -f api` |
 | Load code changes into the running API | `docker compose restart api` (or `docker compose up --build` after changing `package.json`) |
+| Browser check (frontend ↔ API, refresh) | `node scripts/e2e-browser.mjs "<path to msedge.exe or chrome.exe>"` with the containers running (replaces the data with the sample class) |
 | Quality gate | `docker compose exec api npm run typecheck` and `docker compose exec api npm test`, both clean |
 
 ## 5. How we work (standard rules)
@@ -115,4 +116,5 @@ Also:
 - The running API doesn't reload changed code: after editing `api/src`, run `docker compose restart api` before checking by hand. Tests always load fresh code, so "tests pass" doesn't prove the running server is current.
 - A test that expects 404 can pass before the route exists (the catch-all 404 answers). Run new tests before writing the code and check that each one fails for the right reason; a 404 test also needs a valid request that succeeds (see AC10).
 - curl from the Windows shell mangles non-ASCII characters (`Ç` arrives as `�`), even inside `Ç` escapes, which made a correct 409 look like a bug. Test Albanian text with Node `fetch` inside the container (`docker compose exec api node …`) or in the tests, never with curl from Windows.
+- In a browser, navigating to the same URL with only a different `#hash` does not reload the page. To test a reload, really reload (`Page.reload`, F5).
 - In this shell, Docker may be missing from PATH right after install: reload PATH from the machine and user settings rather than assuming Docker isn't there.

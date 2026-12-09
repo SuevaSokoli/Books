@@ -180,7 +180,7 @@ Class mode uses the same palette with a darker "chalkboard green" (`#20372F`) ba
 | 5.11 | **Initials + colour avatars**, no photos | They're fast to scan, there are no privacy issues with children's images, and the initials still work for colour-blind users. |
 | 5.12 | **Touch targets ≥ 48px** (above the 44px minimum), primary actions in the thumb zone (bottom on mobile) | She uses it with one hand, standing, often in a hurry. |
 | 5.13 | **Reading date stored automatically** (today), not asked for | It costs her nothing and powers "this month", the 15-day encouragement hint, and the shelf order. |
-| 5.14 | **Backup export/import** in Settings | localStorage can be wiped (browser cleanup, new tablet). One button protects a whole year's work. |
+| 5.14 | **Backup export/import** in Settings | The data now lives on the server, but a file she keeps herself still protects a whole year's work (and moves it to another server). |
 | 5.15 | **Demo data behind an explicit button, with a persistent banner** | It makes previewing possible without mixing fake pupils into her real class, and the way out ("Fillo me klasën time") is always visible. |
 | 5.16 | **Plain Albanian, polite form, teacher-to-teacher tone** ("Mirë se erdhët, mësuese!") with correct singular and plural (1 libër / 2 libra) | It must feel made for her. Grammatical slips look careless in a school tool. |
 | 5.17 | **The book field gets focus automatically only on devices with a mouse**, not on touch screens | On a tablet, auto-focus would pop up the keyboard and cover the "Continue with…" chip, which is the most common choice. |
@@ -194,10 +194,10 @@ Accessibility: AA contrast, visible focus rings, `aria-pressed` on selectable ca
 
 ## 6. Technical approach
 
-- **Plain HTML + CSS + vanilla JavaScript (classic scripts sharing one `Lex` namespace), no build step and no framework.** Classic scripts rather than ES modules, because browsers block modules on `file://`. This way `index.html` works when double-clicked.
+- **Plain HTML + CSS + vanilla JavaScript (classic scripts sharing one `Lex` namespace), no build step and no framework.** Classic scripts were chosen when the app ran from `file://`; the page is now served by the API at `http://localhost:3000` (see [SPEC-API.md](SPEC-API.md) and [README.md](README.md)).
   *Why*: the app is small (3 views, about 3 entities). With no build step it opens straight from a folder or any static host and stays maintainable by anyone, with no dependencies to rot.
-- **Structure**: `index.html`, `css/styles.css`, `js/i18n.js` (all Albanian strings and plurals), `js/store.js` (state, persistence, undo), `js/demo.js`, `js/ui.js` (toast, sheet, icons, avatars), `js/app.js` (router and views).
-- **State**: one in-memory object, saved to `localStorage` (`lexojme.v1`) after each action. Undo keeps **snapshots** of the state before each action, which is simple and reliable at this size (< 50 KB).
+- **Structure**: `index.html`, `css/styles.css`, `js/i18n.js` (all Albanian strings and plurals), `js/store.js` (state, saving through the API, undo), `js/ui.js` (toast, sheet, icons, avatars), `js/app.js` (router and views).
+- **State**: one in-memory object, loaded from `GET /api/state` when the page opens. Each action updates it at once and then sends the same change to the API; requests run in order, and if the server refuses one the page reloads the saved data and shows a warning. Undo keeps **snapshots** of the state before each action and sends the snapshot back with `PUT /api/state`. The sample class comes from the server (`POST /api/state/demo`). `localStorage` keeps only per-device view preferences (sort order).
 - **Data model**
   ```
   pupils: [{ id, name, colorIndex, createdAt }]
@@ -205,7 +205,7 @@ Accessibility: AA contrast, visible focus rings, `aria-pressed` on selectable ca
   reads:  [{ pupilId, bookId, date }]          // unique pair
   settings: { className: "3B", goal: 150, isDemo: false, lastBookId }
   ```
-- **Optional (later step)**: a PWA manifest + service worker so she can "Add to home screen" on the tablet and use it offline like an app.
+- **Out of scope for now**: offline use (the client confirmed that needing the server is fine) and a PWA.
 
 ---
 

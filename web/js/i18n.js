@@ -92,7 +92,12 @@
     clearAllHelp: 'Fshin nxënësit, librat dhe shënimet. Mund ta zhbëni menjëherë.',
     allCleared: 'Të gjitha të dhënat u fshinë.',
     settingsSaved: 'Cilësimet u ruajtën.',
-    storageWarning: 'Kujdes: ky shfletues nuk po i ruan të dhënat.',
+    // Server
+    loading: 'Duke ngarkuar klasën…',
+    loadFailed: 'Nuk u lidh dot me serverin. Kontrolloni lidhjen dhe provoni përsëri.',
+    loadRetry: 'Provo përsëri',
+    syncFailed: 'Ndryshimi i fundit nuk u ruajt. Po shihni të dhënat e ruajtura në server.',
+    serverOffline: 'Serveri nuk përgjigjet: ndryshimet e fundit mund të mos jenë ruajtur.',
 
     // Child view (shelf)
     addBookTitle: 'Shto një libër që ka lexuar',

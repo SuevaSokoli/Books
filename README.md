@@ -54,6 +54,11 @@ docker compose exec api npm run typecheck # tsc --noEmit
 ```
 The tests use the separate `lexojme_test` database, so they never touch the class data.
 
+A browser check proves that the frontend reads and writes through the API and that the data survives a page refresh. It drives headless Edge or Chrome, needs Node 22 on your machine and **replaces the class data with the sample class**:
+```bash
+node scripts/e2e-browser.mjs "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+```
+
 ## Other commands
 | Task | Command |
 |---|---|

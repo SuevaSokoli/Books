@@ -1,9 +1,12 @@
-/* State, persistence (localStorage) and undo. */
+/* State, persistence (through the API) and undo.
+   Each action updates the in-memory state at once (the teacher has 10–20 seconds), then sends
+   the same change to the server. Requests go one after another, in order. If one fails, the
+   state is reloaded from the server so the screen never shows something that isn't saved. */
 (function () {
   'use strict';
   const Lex = (window.Lex = window.Lex || {});
 
-  const KEY = 'lexojme.v1';
+  const API = '/api';
   const MAX_HISTORY = 20;
   const AVATAR_COLORS = 8;
 
@@ -24,7 +27,7 @@
   };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-  // Case- and accent-insensitive: "carli" matches "Çarli", "lisi" matches "Lisi".
+  // Case- and accent-insensitive: "carli" matches "Çarli", "lisi" matches "Lisi". Same rule as the server.
   const normalize = (s) => tidy(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   function emptyState() {
@@ -38,68 +41,93 @@
     };
   }
 
-  function load() {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (!raw) return emptyState();
-      const s = JSON.parse(raw);
-      const base = emptyState();
-      return {
-        ...base,
-        ...s,
-        pupils: s.pupils || [],
-        books: s.books || [],
-        reads: s.reads || [],
-        loans: s.loans || [],
-        settings: { ...base.settings, ...(s.settings || {}) },
-      };
-    } catch (e) {
-      return emptyState();
+  // ---------- server ----------
+  async function api(method, path, body) {
+    const res = await fetch(API + path, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.json()).error;
+      } catch (e) {
+        /* not JSON */
+      }
+      const err = new Error(`${method} ${path} → ${res.status} ${detail}`);
+      err.status = res.status;
+      throw err;
     }
+    return res.status === 204 ? null : res.json();
   }
 
-  let state = load();
+  let state = emptyState();
   let history = [];
-  let saveOk = true;
   const listeners = new Set();
-
-  function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(state));
-      saveOk = true;
-    } catch (e) {
-      saveOk = false;
-    }
-  }
+  const errorListeners = new Set();
   const emit = () => listeners.forEach((fn) => fn(state));
 
-  // Every change goes through commit: snapshot → mutate → save → notify.
+  // Requests run one after another. After a failure the rest of the queue is skipped
+  // (it was built on a state the server refused) and everything is reloaded.
+  let queue = Promise.resolve();
+  let pending = 0;
+  let failed = null;
+
+  function send(request) {
+    pending++;
+    queue = queue
+      .then(() => (failed ? undefined : request()))
+      .catch((e) => {
+        failed = e;
+        console.warn('Lexojmë: not saved:', e.message);
+      })
+      .finally(() => {
+        pending--;
+        if (pending === 0 && failed) resync();
+      });
+  }
+
+  async function resync() {
+    const reason = failed;
+    failed = null;
+    try {
+      state = await api('GET', '/state');
+      history = [];
+      emit();
+      errorListeners.forEach((fn) => fn('sync', reason));
+    } catch (e) {
+      errorListeners.forEach((fn) => fn('offline', e));
+    }
+  }
+
+  // First load: the page shows nothing until the server answers.
+  async function init() {
+    state = await api('GET', '/state');
+    history = [];
+    emit();
+  }
+
+  // Every change goes through commit: snapshot → mutate → notify (→ the caller sends it).
   function commit(label, mutate) {
     const snap = JSON.stringify(state);
     const result = mutate(state);
     history.push({ label, snap });
     if (history.length > MAX_HISTORY) history.shift();
-    save();
     emit();
     return result;
   }
 
+  // Undo: put back the snapshot here, and on the server as a whole (one transaction there).
   function undo() {
     const h = history.pop();
     if (!h) return false;
     state = JSON.parse(h.snap);
-    save();
+    const snapshot = JSON.parse(h.snap);
+    send(() => api('PUT', '/state', snapshot));
     emit();
     return true;
   }
-
-  // Keep several open tabs in sync.
-  window.addEventListener('storage', (e) => {
-    if (e.key !== KEY) return;
-    state = load();
-    history = [];
-    emit();
-  });
 
   // ---------- selectors ----------
   const findByTitle = (s, title) => {
@@ -110,14 +138,16 @@
   const newestFirst = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 
   // { id } for an existing book, or { title, author } to create it inside the same commit.
+  // Returns the book's id and, if it was created, the book (so the caller can send it).
   const ensureBook = (s, book) => {
-    if (book.id) return book.id;
+    if (book.id) return { id: book.id, created: null };
     const existing = findByTitle(s, book.title);
-    if (existing) return existing.id;
-    const id = uid();
-    s.books.push({ id, title: tidy(book.title), author: tidy(book.author), createdAt: today() });
-    return id;
+    if (existing) return { id: existing.id, created: null };
+    const created = { id: uid(), title: tidy(book.title), author: tidy(book.author), createdAt: today() };
+    s.books.push(created);
+    return { id: created.id, created };
   };
+  const sendNewBook = (b) => b && send(() => api('POST', '/books', { id: b.id, title: b.title, author: b.author }));
 
   const sel = {
     pupil: (id) => state.pupils.find((p) => p.id === id) || null,
@@ -186,57 +216,79 @@
   function addPupils(names, opts = {}) {
     const clean = names.map(tidy).filter(Boolean);
     if (!clean.length) return 0;
-    commit('add-pupils', (s) => {
-      if (opts.className) s.settings.className = tidy(opts.className);
-      clean.forEach((name) => {
-        s.pupils.push({ id: uid(), name, colorIndex: s.pupils.length % AVATAR_COLORS, createdAt: today() });
+    const className = opts.className ? tidy(opts.className) : undefined;
+    const added = commit('add-pupils', (s) => {
+      if (className) s.settings.className = className;
+      return clean.map((name) => {
+        const p = { id: uid(), name, colorIndex: s.pupils.length % AVATAR_COLORS, createdAt: today() };
+        s.pupils.push(p);
+        return p;
       });
     });
+    send(() => api('POST', '/pupils', { pupils: added.map((p) => ({ id: p.id, name: p.name })), className }));
     return clean.length;
   }
 
   // book: { id } for an existing book, or { title, author } to create it in the same step
   // (so a single "Zhbëj" removes both the new book and its marks).
   function markRead(book, pupilIds, opts = {}) {
-    return commit('mark', (s) => {
-      const id = ensureBook(s, book);
+    const setLast = opts.setLast !== false;
+    const res = commit('mark', (s) => {
+      const { id, created } = ensureBook(s, book);
       const known = new Set(s.pupils.map((p) => p.id));
       const have = new Set(s.reads.filter((r) => r.bookId === id).map((r) => r.pupilId));
       const date = today();
-      let added = 0;
+      const addedIds = [];
       pupilIds.forEach((pid) => {
         if (known.has(pid) && !have.has(pid)) {
           s.reads.push({ pupilId: pid, bookId: id, date });
           have.add(pid);
-          added++;
+          addedIds.push(pid);
         }
       });
-      if (opts.setLast !== false) s.settings.lastBookId = id;
-      return { bookId: id, added };
+      if (setLast) s.settings.lastBookId = id;
+      return { bookId: id, added: addedIds.length, created, addedIds };
     });
+    sendNewBook(res.created);
+    if (res.addedIds.length) {
+      send(() => api('POST', '/reads', { bookId: res.bookId, pupilIds: res.addedIds, setLast }));
+    } else if (setLast) {
+      send(() => api('PATCH', '/settings', { lastBookId: res.bookId }));
+    }
+    return { bookId: res.bookId, added: res.added };
   }
+
+  const path = (...ids) => ids.map(encodeURIComponent).join('/');
 
   function removeRead(pupilId, bookId) {
     commit('unmark', (s) => {
       s.reads = s.reads.filter((r) => !(r.pupilId === pupilId && r.bookId === bookId));
     });
+    send(() => api('DELETE', `/reads/${path(pupilId, bookId)}`));
   }
 
   function renamePupil(id, name) {
+    const clean = tidy(name);
     commit('rename', (s) => {
       const p = s.pupils.find((x) => x.id === id);
-      if (p) p.name = tidy(name);
+      if (p) p.name = clean;
     });
+    send(() => api('PATCH', `/pupils/${path(id)}`, { name: clean }));
   }
 
   // genders: { pupilId: 'f' | 'm' } — one commit, one "Zhbëj".
   function setGenders(genders) {
+    const valid = {};
     commit('genders', (s) => {
       s.pupils.forEach((p) => {
         const g = genders[p.id];
-        if (g === 'f' || g === 'm') p.gender = g;
+        if (g === 'f' || g === 'm') {
+          p.gender = g;
+          valid[p.id] = g;
+        }
       });
     });
+    if (Object.keys(valid).length) send(() => api('PATCH', '/pupils/genders', { genders: valid }));
   }
 
   function removePupil(id) {
@@ -245,16 +297,15 @@
       s.reads = s.reads.filter((r) => r.pupilId !== id);
       s.loans = s.loans.filter((l) => l.pupilId !== id);
     });
+    send(() => api('DELETE', `/pupils/${path(id)}`));
   }
 
   function addBook(title, author) {
     const existing = findByTitle(state, title);
     if (existing) return { id: existing.id, created: false };
-    return commit('add-book', (s) => {
-      const id = uid();
-      s.books.push({ id, title: tidy(title), author: tidy(author), createdAt: today() });
-      return { id, created: true };
-    });
+    const book = commit('add-book', (s) => ensureBook(s, { title, author }).created);
+    sendNewBook(book);
+    return { id: book.id, created: true };
   }
 
   // Returns false if another book already has this title.
@@ -263,49 +314,61 @@
       const other = findByTitle(state, patch.title);
       if (other && other.id !== id) return false;
     }
+    const body = {};
     commit('edit-book', (s) => {
       const b = s.books.find((x) => x.id === id);
       if (!b) return;
-      if (patch.title != null) b.title = tidy(patch.title);
-      if (patch.author != null) b.author = tidy(patch.author);
+      if (patch.title != null) b.title = body.title = tidy(patch.title);
+      if (patch.author != null) b.author = body.author = tidy(patch.author);
     });
+    if (Object.keys(body).length) send(() => api('PATCH', `/books/${path(id)}`, body));
     return true;
   }
 
   // Deletes the book and its reading records; returns how many records went with it.
   function deleteBook(id) {
-    return commit('delete-book', (s) => {
-      const n = s.reads.filter((r) => r.bookId === id).length;
+    const n = commit('delete-book', (s) => {
+      const count = s.reads.filter((r) => r.bookId === id).length;
       s.books = s.books.filter((b) => b.id !== id);
       s.reads = s.reads.filter((r) => r.bookId !== id);
       s.loans = s.loans.filter((l) => l.bookId !== id);
       if (s.settings.lastBookId === id) s.settings.lastBookId = null;
-      return n;
+      return count;
     });
+    send(() => api('DELETE', `/books/${path(id)}`));
+    return n;
   }
 
   // ---------- class library loans ----------
   function lend(book, pupilId) {
-    return commit('lend', (s) => {
-      const id = ensureBook(s, book);
+    const res = commit('lend', (s) => {
+      const { id, created } = ensureBook(s, book);
+      let lent = false;
       if (s.pupils.some((p) => p.id === pupilId) && !s.loans.some((l) => l.bookId === id && l.pupilId === pupilId)) {
         s.loans.push({ bookId: id, pupilId, date: today() });
+        lent = true;
       }
-      return { bookId: id };
+      return { bookId: id, created, lent };
     });
+    sendNewBook(res.created);
+    if (res.lent) send(() => api('POST', '/loans', { bookId: res.bookId, pupilId }));
+    return { bookId: res.bookId };
   }
 
   // Back on the class shelf; with { read: true } it is also marked as read (one "Zhbëj" for both).
   function returnLoan(bookId, pupilId, opts = {}) {
-    return commit('return', (s) => {
+    const read = !!opts.read;
+    const res = commit('return', (s) => {
       s.loans = s.loans.filter((l) => !(l.bookId === bookId && l.pupilId === pupilId));
       let marked = false;
-      if (opts.read && !s.reads.some((r) => r.bookId === bookId && r.pupilId === pupilId)) {
+      if (read && !s.reads.some((r) => r.bookId === bookId && r.pupilId === pupilId)) {
         s.reads.push({ pupilId, bookId, date: today() });
         marked = true;
       }
       return { marked };
     });
+    send(() => api('DELETE', `/loans/${path(bookId, pupilId)}?read=${read}`));
+    return res;
   }
 
   function exportJSON() {
@@ -334,6 +397,8 @@
       Object.assign(s, base, { pupils, books, reads, loans, settings: { ...base.settings, ...(d.settings || {}) } });
       if (s.settings.lastBookId && !bids.has(s.settings.lastBookId)) s.settings.lastBookId = null;
     });
+    const snapshot = JSON.parse(JSON.stringify(state));
+    send(() => api('PUT', '/state', snapshot));
     return true;
   }
 
@@ -341,11 +406,17 @@
     commit('settings', (s) => {
       Object.assign(s.settings, patch);
     });
+    send(() => api('PATCH', '/settings', patch));
   }
 
+  // The sample class now comes from the server (api/src/db/demo-data.ts). Undo still works:
+  // the snapshot taken here is what "Zhbëj" puts back.
   function loadDemo() {
-    commit('demo', (s) => {
-      Object.assign(s, Lex.demo.build());
+    history.push({ label: 'demo', snap: JSON.stringify(state) });
+    if (history.length > MAX_HISTORY) history.shift();
+    send(async () => {
+      state = await api('POST', '/state/demo');
+      emit();
     });
   }
 
@@ -353,12 +424,16 @@
     commit('clear', (s) => {
       Object.assign(s, emptyState());
     });
+    send(() => api('DELETE', '/state'));
   }
 
   Lex.store = {
+    init,
     get: () => state,
     subscribe: (fn) => listeners.add(fn),
-    saveOk: () => saveOk,
+    // fn(kind, error): kind 'sync' = a change was refused and the state was reloaded,
+    // 'offline' = the server can't be reached.
+    onError: (fn) => errorListeners.add(fn),
     undo,
     sel,
     addPupils,

@@ -1651,6 +1651,7 @@
   );
 
   window.addEventListener('hashchange', () => {
+    if (!loaded) return; // still waiting for the server
     if (local.navKeepMode) {
       // We navigated into marking mode ourselves and already rendered it.
       local.navKeepMode = false;
@@ -1666,15 +1667,24 @@
     window.scrollTo(0, 0);
   });
 
-  let warned = false;
+  let loaded = false; // nothing to draw until the server has answered once
   store.subscribe(() => {
+    loaded = true;
     render();
     if (local.mode) updateMarkUI();
-    if (!store.saveOk() && !warned) {
-      warned = true;
-      setTimeout(() => ui.toast(t.storageWarning, { warn: true }), 50);
-    }
   });
 
-  render();
+  // A change the server refused (the screen was reloaded from it), or no server at all.
+  store.onError((kind) => ui.toast(kind === 'offline' ? t.serverOffline : t.syncFailed, { warn: true }));
+
+  // The data lives on the server: show a short message until it arrives, and a retry button if it doesn't.
+  function loadFromServer() {
+    els.view.innerHTML = `<p class="load-state" role="status">${esc(t.loading)}</p>`;
+    store.init().catch(() => {
+      els.view.innerHTML = `<div class="load-state" role="alert"><p>${esc(t.loadFailed)}</p>
+        <button type="button" class="btn btn-primary" id="load-retry">${esc(t.loadRetry)}</button></div>`;
+      document.getElementById('load-retry').addEventListener('click', loadFromServer);
+    });
+  }
+  loadFromServer();
 })();
