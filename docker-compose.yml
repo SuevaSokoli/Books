@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    environment:
+      TZ: Europe/Tirane
+    command: ["postgres", "-c", "timezone=Europe/Tirane"]
+    ports:
+      - "${DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs only when the volume is first created: makes the separate test database.
+      - ./api/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./api
+    env_file: .env
+    environment:
+      TZ: Europe/Tirane
+      WEB_DIR: /web
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # Live code from the repo; node_modules stay the ones installed in the image.
+      - ./api:/app
+      - /app/node_modules
+      - ./web:/web:ro
+
+volumes:
+  pgdata:

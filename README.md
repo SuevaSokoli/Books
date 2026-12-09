@@ -60,6 +60,8 @@ The tests use the separate `lexojme_test` database, so they never touch the clas
 | Re-run migrations | `docker compose exec api npm run migrate` |
 | Reload the sample data (replaces everything) | `docker compose exec api npm run seed` |
 | Follow the API logs | `docker compose logs -f api` |
+| Load code changes into the running API | `docker compose restart api` |
+| Rebuild after changing `api/package.json` | `docker compose up --build` |
 
 ## Endpoints
 All under `/api`, JSON in and out. Inputs, responses and every error are in [SPEC-API.md §3](SPEC-API.md#3-endpoints).

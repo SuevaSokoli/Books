@@ -59,6 +59,7 @@ Run from the repo root (PowerShell or bash).
 | Type check | `docker compose exec api npm run typecheck` |
 | Migrate / reseed | `docker compose exec api npm run migrate` / `docker compose exec api npm run seed` |
 | Logs | `docker compose logs -f api` |
+| Load code changes into the running API | `docker compose restart api` (or `docker compose up --build` after changing `package.json`) |
 | Quality gate | `docker compose exec api npm run typecheck` and `docker compose exec api npm test`, both clean |
 
 ## 5. How we work (standard rules)
@@ -109,3 +110,6 @@ Also:
 - `app.ts` must not import `config.ts`: it calls `process.exit` on missing env vars and would kill the tests.
 - Register `/api/pupils/genders` before `/api/pupils/:id`, or "genders" is read as an id.
 - Don't turn dates into `Date` objects: time zones shift them by a day.
+- A `pg` pool without `pool.on('error', …)` crashes the whole API when the database restarts. Keep the listener in `createPool()` (AC13).
+- The running API doesn't reload changed code: after editing `api/src`, run `docker compose restart api` before checking by hand. Tests always load fresh code, so "tests pass" doesn't prove the running server is current.
+- In this shell, Docker may be missing from PATH right after install: reload PATH from the machine and user settings rather than assuming Docker isn't there.

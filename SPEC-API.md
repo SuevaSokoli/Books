@@ -224,10 +224,11 @@ Each sentence is true or false, and each one has exactly one test (`api/tests/`,
 | AC10 | `POST /api/reads` with an unknown book or pupil returns 404 and saves no record. | `reads.test.ts` |
 | AC11 | `DELETE /api/pupils/:id` removes the pupil's reading records too. | `reads.test.ts` |
 | AC12 | After `PUT /api/state` with a snapshot, `GET /api/state` returns the same pupils, books, reads, loans and settings. | `state.test.ts` |
+| AC13 | When the database closes the API's open connections (e.g. it restarts), the API keeps running and `GET /api/health` returns 200 again once the database answers. | `health.test.ts` |
 
 Checklist (ticked when its test passes):
-- [ ] AC1 health 200 when the database answers
-- [ ] AC2 health 503 when the database query fails
+- [x] AC1 health 200 when the database answers
+- [x] AC2 health 503 when the database query fails
 - [ ] AC3 create a book (tidied title, empty author, `readerCount: 0`)
 - [ ] AC4 missing, blank or too long title → 400, nothing created
 - [ ] AC5 same title in other case or accents → 409
@@ -238,6 +239,7 @@ Checklist (ticked when its test passes):
 - [ ] AC10 unknown book or pupil → 404, nothing saved
 - [ ] AC11 deleting a pupil deletes their reading records
 - [ ] AC12 `PUT /api/state` then `GET /api/state` gives the same data
+- [x] AC13 the API survives a database restart and health is 200 again afterwards
 
 ---
 
