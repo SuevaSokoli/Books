@@ -7,7 +7,7 @@
 
 ## 1. Goal
 
-Ms Dervishi's reading chart currently lives in one browser's `localStorage`, so it is lost when the browser data is cleared and can't be opened from another device. The backend stores pupils, books, reading records and class-library loans in PostgreSQL behind a small JSON API, and the existing frontend reads and writes through it.
+Ms Dervishi's reading chart currently lives in one browser's `localStorage`, so it is lost when the browser data is cleared and can't be opened from another device. The backend stores pupils, books, reading records and class-library loans in PostgreSQL behind a small JSON API, and the existing frontend reads and writes through it. Because the app will also be used outside the school network, only someone with the teacher password can read or change the data.
 
 ---
 
@@ -57,6 +57,13 @@ PostgreSQL 16. Tables are created only by migrations (`api/migrations/*.sql`). D
 | `is_demo` | boolean, not null, default false | true while the sample data is loaded |
 | `last_book_id` | text, nullable, FK → `books.id`, ON DELETE SET NULL | Book shown in "Vazhdo me…" |
 
+### `sessions` (who is logged in)
+| Field | Type | Limits |
+|---|---|---|
+| `token_hash` | text, PK | SHA-256 (hex) of the session token. The token itself is never stored |
+| `created_at` | timestamptz, not null, default `now()` | |
+| `expires_at` | timestamptz, not null | `created_at` + 12 hours |
+
 ### `schema_migrations`
 Written by the migration runner: `name text PK`, `applied_at timestamptz`.
 
@@ -66,7 +73,7 @@ pupils 1 ── * reads * ── 1 books
 pupils 1 ── * loans * ── 1 books
 settings.last_book_id ──> books (optional)
 ```
-Deleting a pupil or a book deletes their reads and loans. Deleting the book in `last_book_id` sets it to null.
+Deleting a pupil or a book deletes their reads and loans. Deleting the book in `last_book_id` sets it to null. `sessions` stands alone: it isn't linked to any other table.
 
 ---
 
@@ -80,13 +87,27 @@ Base path `/api`. JSON in and out. Field names are camelCase (`colorIndex`, `cre
 |---|---|---|
 | `validation` | 400 | The body, params or query fail the Zod schema. `details` = Zod `flatten()` output |
 | `invalid_json` | 400 | The body is not valid JSON |
+| `unauthorized` | 401 | No valid session: the cookie is missing, unknown, logged out or expired |
+| `wrong_password` | 401 | Only from `POST /api/auth/login`: the password is wrong |
 | `not_found` | 404 | The resource in the URL, or one the body refers to, doesn't exist |
 | `title_exists` | 409 | Another book already has this title (case and accents ignored) |
 | `id_exists` | 409 | A resource with the client-given `id` already exists |
+| `too_many_attempts` | 429 | Only from `POST /api/auth/login`: 5 wrong passwords from this address in the last 15 minutes |
 | `internal` | 500 | Anything unexpected. Logged on the server; no details are sent |
 | `db_down` | 503 | Only from `/api/health`: the database doesn't answer |
 
 No error response ever contains a stack trace.
+
+**Login required:** every `/api` route needs a valid session cookie, except `GET /api/health` and `POST /api/auth/login`. Without one the answer is 401 `unauthorized`, before any validation or lookup. The frontend files (`/`, `/js/…`, `/css/…`) stay public: they contain no class data.
+
+### 3.0 Login
+The session cookie is `lexojme_session=<token>; HttpOnly; SameSite=Strict; Path=/`, with **no `Max-Age` or `Expires`**: the browser forgets it when it closes. `Secure` is added when `COOKIE_SECURE=true`. The token is 32 random bytes in base64url.
+
+| Endpoint | Input | Success | Errors |
+|---|---|---|---|
+| `POST /api/auth/login` | `{ password }`, a string of 1–200 characters | **204**, with the session cookie in `Set-Cookie` | 400 `validation` (missing, empty, not a string, > 200)<br>401 `wrong_password` (no cookie is set)<br>429 `too_many_attempts` |
+| `POST /api/auth/logout` | — (the cookie) | **204**. Deletes the session and clears the cookie (`Max-Age=0`) | 401 `unauthorized` (no valid session: missing, unknown, already logged out or expired) |
+| `GET /api/auth/me` | — (the cookie) | **200** `{ "loggedIn": true }` | 401 `unauthorized` |
 
 ### 3.1 Health
 | | |
@@ -161,6 +182,12 @@ State body: `{ version: 1, pupils, books, reads, loans, settings }`. Books here 
 5. **Returning a loan.** Delete the loan. If `read=true` and the pupil hasn't read the book yet, add a reading record dated today in the same transaction.
 6. **Replacing the state is all or nothing.** `PUT /api/state` validates the whole body, then deletes everything and inserts the new data in one transaction. Records in the body that point to a missing pupil or book are dropped, as the old import did, and repeated ids keep their first copy.
 7. **The server decides "today"** for new records, in the `Europe/Tirane` time zone.
+8. **Only the teacher gets in.**
+   1. There is one password, `TEACHER_PASSWORD` in `.env` (at least 8 characters, or the server won't start). It is compared in constant time (`crypto.timingSafeEqual` on SHA-256 hashes) and never stored or logged.
+   2. A right password creates a session that lasts until the browser closes, and at most **12 hours** after login. Then the teacher logs in again.
+   3. Logging out deletes the session at once, so the same cookie no longer works.
+   4. After **5 wrong passwords from one address within 15 minutes**, that address gets 429 until the 15 minutes are over, even with the right password. A successful login resets the count. The count is kept in memory, so restarting the API resets it.
+   5. Expired sessions are deleted at the next login.
 
 ---
 
@@ -190,18 +217,27 @@ State body: `{ version: 1, pupils, books, reads, loans, settings }`. Books here 
 | Empty state | `PUT /api/state` with empty arrays | 200, everything cleared |
 | Backup with dangling records | a read for a pupil not in the file | 200, that read dropped |
 | Database down | any request | `/api/health` 503; other routes 500 `internal` |
+| No cookie | `GET /api/state` | 401 `unauthorized` |
+| No cookie and a bad body | `POST /api/books { "title": 42 }` | 401 `unauthorized` (login is checked first) |
+| Made-up or logged-out cookie | `lexojme_session=abc` | 401 `unauthorized` |
+| Session older than 12 hours | browser kept open overnight | 401 `unauthorized`; the frontend shows the login screen |
+| Wrong password | `{ "password": "gabim123" }` | 401 `wrong_password`, no cookie |
+| Password not a string | `{ "password": 12345678 }` | 400 `validation` |
+| 6th try within 15 minutes after 5 wrong ones | right or wrong password | 429 `too_many_attempts` |
+| Log out twice | `POST /api/auth/logout` again with the old cookie | 401 `unauthorized` (logout needs a valid session) |
 
 ---
 
 ## 6. Out of scope (this time)
 
-- Logins, users and permissions. The API assumes one teacher on a trusted network, so it **must not be deployed online yet** (see §8: the app will be used outside the school network, so login is the next step).
+- User accounts, several teachers, roles and permissions: there is one teacher password (§4 rule 8). Changing it means editing `.env` and restarting the API.
+- "Forgot password" and changing the password from the app.
 - More than one class, or more than one teacher.
 - Live sync between open tabs or devices: other tabs see changes after a refresh.
 - Offline use and the PWA (the frontend needs the API to be reachable).
 - Undo history on the server: the browser keeps it for the current session only.
-- Pagination, search on the server (the whole class fits in one response), rate limiting.
-- Deploying to the internet, HTTPS, backups of the database.
+- Pagination, search on the server (the whole class fits in one response), rate limiting on anything except login.
+- Deploying to the internet, HTTPS, backups of the database. Login alone doesn't make the app safe online: without HTTPS the password and the cookie travel in clear text. HTTPS comes first, with `COOKIE_SECURE=true`.
 - The parents' report stays a frontend feature.
 
 ---
@@ -225,6 +261,12 @@ Each sentence is true or false, and each one has exactly one test (`api/tests/`,
 | AC11 | `DELETE /api/pupils/:id` removes the pupil's reading records too. | `reads.test.ts` |
 | AC12 | After `PUT /api/state` with a snapshot, `GET /api/state` returns the same pupils, books, reads, loans and settings. | `state.test.ts` |
 | AC13 | When the database closes the API's open connections (e.g. it restarts), the API keeps running and `GET /api/health` returns 200 again once the database answers. | `health.test.ts` |
+| AC14 | Without a session cookie, `GET /api/state` returns 401 `unauthorized`, and `GET /api/health` still returns 200. | `auth.test.ts` |
+| AC15 | `POST /api/auth/login` with the right password returns 204 and a `lexojme_session` cookie that is `HttpOnly` and `SameSite=Strict` and has no `Max-Age` or `Expires`; with that cookie `GET /api/state` returns 200. | `auth.test.ts` |
+| AC16 | `POST /api/auth/login` with a wrong password returns 401 `wrong_password` and sets no cookie. | `auth.test.ts` |
+| AC17 | With a valid session, `POST /api/auth/logout` returns 204, and afterwards the same cookie gets 401 `unauthorized` on `GET /api/state`; `POST /api/auth/logout` without a valid session returns 401 `unauthorized`. | `auth.test.ts` |
+| AC18 | A session whose `expires_at` has passed gets 401 `unauthorized`. | `auth.test.ts` |
+| AC19 | After 5 wrong passwords from one address, a 6th login from it returns 429 `too_many_attempts` even with the right password. | `auth.test.ts` |
 
 Checklist (ticked when its test passes):
 - [x] AC1 health 200 when the database answers
@@ -240,6 +282,12 @@ Checklist (ticked when its test passes):
 - [x] AC11 deleting a pupil deletes their reading records
 - [x] AC12 `PUT /api/state` then `GET /api/state` gives the same data
 - [x] AC13 the API survives a database restart and health is 200 again afterwards
+- [ ] AC14 no session → 401; health still 200
+- [ ] AC15 right password → 204 + HttpOnly, SameSite=Strict session cookie that opens `/api/state`
+- [ ] AC16 wrong password → 401 `wrong_password`, no cookie
+- [ ] AC17 logout with a session → 204, then the old cookie → 401; logout without a session → 401
+- [ ] AC18 expired session → 401
+- [ ] AC19 5 wrong passwords → the 6th try is 429, even when right
 
 ---
 
@@ -262,8 +310,14 @@ Checklist (ticked when its test passes):
 | Three layers: **routes** (HTTP only), **services** (business rules, transactions), **repositories** (SQL only) | Course rule; each rule lives in one place and is easy to test. |
 | CORS allowed only for `CORS_ORIGIN` (default `http://localhost:3000`), with a small middleware instead of the `cors` package | Course rule; the frontend is served from the same address, so nothing else needs access. No extra package. |
 | `/api/health` answers **503** when the database is down | The requirement is "200 only when the database answers". 503 Service Unavailable is the standard code for that, and it is the only status outside the usual list (200, 201, 204, 400, 404, 409, 500). Its body still uses the one error format. |
+| **One teacher password** in `.env`, sessions in a `sessions` table (user's decision, 2026-12-10) | Ms Dervishi is the only user. A users table would add sign-up and password storage for nobody. Sessions in the database survive an API restart; only a hash of the token is stored, so a copy of the database can't be used to log in. |
+| A login lasts **until the browser closes** (user's decision, 2026-12-10), at most 12 hours | Safest when a tablet is shared. The server limit is needed because some browsers restore "session" cookies when they reopen. |
+| 401 and 429 join the status list | 401 is the standard "log in first". 429 is the standard "too many tries". Both bodies use the one error format. |
+| No CSRF token | The cookie is `SameSite=Strict`, so other sites can't send it. Writes need a JSON body, and CORS allows only `CORS_ORIGIN`. A token would add work in every request for no gain here. |
+| Login code with Node's `crypto` only, and cookies parsed by hand | No new package (no `express-session`, `cookie-parser`, `bcrypt`). One fixed password doesn't need a slow password hash: it isn't stored, and the rate limit slows guessing. |
+| `createApp(db, { auth? })`: login is checked only when `auth` is given | `server.ts` always passes it, because `config.ts` refuses to start without `TEACHER_PASSWORD`. The tests for AC1–AC13 stay as they are and test the rules, while `auth.test.ts` tests the login. |
 
-**Limits I chose myself (not from Ms Dervishi; shown to the user on 2026-12-09 with no changes asked):** title ≤ 200 and author ≤ 120 characters, name ≤ 100, class name ≤ 20, goal 1–100000, at most 100 pupils per `POST /api/pupils` and 200 per `POST /api/reads`, a `PUT /api/state` body of at most 500 pupils, 5000 books, 100000 reading records and 10000 loans (2 MB), ids ≤ 64 characters, the `Europe/Tirane` time zone. The rules in §4 come from the existing frontend (`web/js/store.js`), so they describe what the app already does.
+**Limits I chose myself (not from Ms Dervishi; shown to the user on 2026-12-09 with no changes asked):** title ≤ 200 and author ≤ 120 characters, name ≤ 100, class name ≤ 20, goal 1–100000, at most 100 pupils per `POST /api/pupils` and 200 per `POST /api/reads`, a `PUT /api/state` body of at most 500 pupils, 5000 books, 100000 reading records and 10000 loans (2 MB), ids ≤ 64 characters, the `Europe/Tirane` time zone. **Added 2026-12-10, waiting for your review:** sessions end 12 hours after login at the latest, the password must be at least 8 characters (at most 200 in the login body), and the login rate limit is 5 wrong tries per address per 15 minutes. The rules in §4 come from the existing frontend (`web/js/store.js`), so they describe what the app already does.
 
 ### Answered questions (2026-12-09)
 | Question | Answer | What it means for the API |
@@ -272,6 +326,7 @@ Checklist (ticked when its test passes):
 | Will the app run outside the school network? | **Yes.** | The app must not be put on the internet without a **login** and HTTPS. This assignment runs only locally (`docker compose up`), so login stays out of scope for now and is the first open question below. |
 | Offline use? | No: needing the server is fine. | The frontend loads everything from `GET /api/state`; no `localStorage` cache. |
 | Server confirmation when deleting a book with records? | Whichever is simplest. | **No server confirmation.** `DELETE /api/books/:id` deletes at once; the frontend keeps its confirmation dialog and its "Zhbëj" (undo). |
+| Login before going online: when, and how? (2026-12-10) | **Now, with one teacher password** in `.env`. A login lasts **until the browser closes**. | §3.0 login endpoints, §4 rule 8, `sessions` table, AC14–AC19. HTTPS stays out of scope (§6). |
 
 ### Open questions
-1. **Login before going online:** when should it be built (this assignment or the next one), and how: one teacher password in `.env`, or real user accounts?
+None right now.

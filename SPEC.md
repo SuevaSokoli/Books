@@ -77,6 +77,11 @@ See §3.5.
 ### Flow I: Report for parents
 Child view → **"Raport për prindërit"** → a clean A4 page: the child's name and icon, how many books (total, last 30 days, last read on), the list of books with dates, a few warm words for parents (chosen by the 15-day rule: reading regularly / a gentle nudge / just starting), up to 4 books the class read recently that the child hasn't, an empty "Shënim nga mësuesja" box and signature lines. The words and the note are editable on screen before printing (not saved). **"Printo / Ruaj si PDF"** prints it or saves it as a PDF to send home. Settings → **"Raportet për të gjithë klasën"** prints every pupil A–Zh, one per page, for a parent meeting.
 
+### Flow K: Log in and out
+- **Log in**: when the browser opens the app, the login screen (§3.6) comes first. She types the teacher password and taps **"Hyr"**, and the app opens where it was (the URL hash is kept). The login lasts until the browser closes, and at most 12 hours.
+- **Session over**: if the server answers 401 while she works (12 hours passed, or she logged out on this device), the login screen comes back. Once she logs in again, the app reloads the saved data from the server. A change the server never received is lost, as after any other refused request, and she sees the usual warning.
+- **Log out**: Settings → **"Dil"** ("Log out"), at the bottom. No confirmation dialog: logging out loses nothing. Afterwards the login screen shows. If her session had already ended, the server answers 401 and she lands on the login screen anyway.
+
 ---
 
 ## 3. Views
@@ -127,7 +132,20 @@ A friendly single screen, no forms at first:
 - **Demo mode**: 28 fictional Albanian pupils, ~15 children's books, and ~90 reading records spread over the last 2 months.
   - A thin, persistent banner reads: **"Po shikoni të dhëna shembull. [Fillo me klasën time]"** ("You're viewing sample data. [Start with my class]").
   - "Fillo me klasën time" clears everything and returns to the first-use screen. There is an undo toast here too.
-- **Settings** (gear icon) has: class name ("3B"), goal (150), **"Ruaj një kopje"** (download a JSON backup), **"Ngarko kopjen"** (restore it), **"Ngarko të dhëna shembull"** (load sample data), **"Fshi të gjitha të dhënat"** (delete all data, with undo).
+- **Settings** (gear icon) has: class name ("3B"), goal (150), **"Ruaj një kopje"** (download a JSON backup), **"Ngarko kopjen"** (restore it), **"Ngarko të dhëna shembull"** (load sample data), **"Fshi të gjitha të dhënat"** (delete all data, with undo), and at the bottom **"Dil"** (log out, Flow K).
+
+### 3.6 Login screen
+A single calm card on the paper background, with no class data behind it:
+
+> **Lexojmë!** 📚
+> *Shkruani fjalëkalimin e mësueses për të vazhduar.* ("Type the teacher's password to continue.")
+> [ Fjalëkalimi ] (password field, `autocomplete="current-password"`, focused on devices with a mouse only, as in §5.17)
+> **[Hyr]**
+
+- Wrong password: **"Fjalëkalim i gabuar. Provoni përsëri."** under the field, and the field is emptied.
+- Too many tries (429): **"Shumë përpjekje. Provoni përsëri pas 15 minutash."**
+- Server unreachable: the existing offline message.
+- The button shows it is working while the request runs, so a double tap doesn't send it twice.
 
 ---
 
@@ -197,7 +215,7 @@ Accessibility: AA contrast, visible focus rings, `aria-pressed` on selectable ca
 - **Plain HTML + CSS + vanilla JavaScript (classic scripts sharing one `Lex` namespace), no build step and no framework.** Classic scripts were chosen when the app ran from `file://`; the page is now served by the API at `http://localhost:3000` (see [SPEC-API.md](SPEC-API.md) and [README.md](README.md)).
   *Why*: the app is small (3 views, about 3 entities). With no build step it opens straight from a folder or any static host and stays maintainable by anyone, with no dependencies to rot.
 - **Structure**: `index.html`, `css/styles.css`, `js/i18n.js` (all Albanian strings and plurals), `js/store.js` (state, saving through the API, undo), `js/ui.js` (toast, sheet, icons, avatars), `js/app.js` (router and views).
-- **State**: one in-memory object, loaded from `GET /api/state` when the page opens. Each action updates it at once and then sends the same change to the API; requests run in order, and if the server refuses one the page reloads the saved data and shows a warning. Undo keeps **snapshots** of the state before each action and sends the snapshot back with `PUT /api/state`. The sample class comes from the server (`POST /api/state/demo`). `localStorage` keeps only per-device view preferences (sort order).
+- **State**: one in-memory object, loaded from `GET /api/state` when the page opens. Each action updates it at once and then sends the same change to the API; requests run in order, and if the server refuses one the page reloads the saved data and shows a warning. Undo keeps **snapshots** of the state before each action and sends the snapshot back with `PUT /api/state`. The sample class comes from the server (`POST /api/state/demo`). `localStorage` keeps only per-device view preferences (sort order). The server asks for the teacher password first (Flow K). The session lives in an `HttpOnly` cookie that the browser sends by itself; the JavaScript never sees the token or stores the password.
 - **Data model**
   ```
   pupils: [{ id, name, colorIndex, createdAt }]
