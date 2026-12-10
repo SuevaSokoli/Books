@@ -282,12 +282,12 @@ Checklist (ticked when its test passes):
 - [x] AC11 deleting a pupil deletes their reading records
 - [x] AC12 `PUT /api/state` then `GET /api/state` gives the same data
 - [x] AC13 the API survives a database restart and health is 200 again afterwards
-- [ ] AC14 no session → 401; health still 200
-- [ ] AC15 right password → 204 + HttpOnly, SameSite=Strict session cookie that opens `/api/state`
-- [ ] AC16 wrong password → 401 `wrong_password`, no cookie
-- [ ] AC17 logout with a session → 204, then the old cookie → 401; logout without a session → 401
-- [ ] AC18 expired session → 401
-- [ ] AC19 5 wrong passwords → the 6th try is 429, even when right
+- [x] AC14 no session → 401; health still 200
+- [x] AC15 right password → 204 + HttpOnly, SameSite=Strict session cookie that opens `/api/state`
+- [x] AC16 wrong password → 401 `wrong_password`, no cookie
+- [x] AC17 logout with a session → 204, then the old cookie → 401; logout without a session → 401
+- [x] AC18 expired session → 401
+- [x] AC19 5 wrong passwords → the 6th try is 429, even when right
 
 ---
 

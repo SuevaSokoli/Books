@@ -15,12 +15,18 @@ for (const file of [path.join(apiRoot, '.env'), path.join(apiRoot, '..', '.env')
   }
 }
 
+const MIN_PASSWORD_LENGTH = 8;
+
 const Env = z.object({
   DATABASE_URL: z.string().url(),
   TEST_DATABASE_URL: z.string().url().optional(),
   PORT: z.coerce.number().int().positive().default(3000),
   CORS_ORIGIN: z.string().url().default('http://localhost:3000'),
   WEB_DIR: z.string().default(path.resolve(apiRoot, '..', 'web')),
+  // The one teacher password (SPEC-API §4 rule 8). Required: the API never runs without login.
+  TEACHER_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH, `të paktën ${MIN_PASSWORD_LENGTH} shkronja`),
+  // true only behind HTTPS; plain http://localhost needs false.
+  COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
 
 const parsed = Env.safeParse(process.env);

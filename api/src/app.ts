@@ -1,7 +1,9 @@
 import express, { type Express } from 'express';
+import { requireSession } from './auth.js';
 import { corsFor } from './cors.js';
 import type { Db } from './db.js';
 import { errorHandler, HttpError } from './errors.js';
+import { loginRoutes, sessionRoutes } from './routes/auth.js';
 import { bookRoutes } from './routes/books.js';
 import { healthRoutes } from './routes/health.js';
 import { loanRoutes } from './routes/loans.js';
@@ -9,10 +11,14 @@ import { pupilRoutes } from './routes/pupils.js';
 import { readRoutes } from './routes/reads.js';
 import { settingsRoutes } from './routes/settings.js';
 import { stateRoutes } from './routes/state.js';
+import { authenticator } from './services/auth.js';
 
 export interface AppOptions {
   corsOrigin?: string;
   webDir?: string; // folder with the frontend; omitted in tests
+  // Teacher login. server.ts always passes it (config.ts requires TEACHER_PASSWORD);
+  // the AC1–AC13 tests leave it out to test the rules on their own (SPEC-API §8).
+  auth?: { password: string; cookieSecure?: boolean };
 }
 
 // Builds the app without starting a server, so tests can call it with Supertest.
@@ -29,6 +35,16 @@ export function createApp(db: Db, opts: AppOptions = {}): Express {
   });
 
   app.use('/api/health', healthRoutes(db));
+
+  if (opts.auth) {
+    const auth = authenticator(db, opts.auth.password);
+    const cookie = { secure: opts.auth.cookieSecure ?? false };
+    app.use('/api/auth', loginRoutes(auth, cookie));
+    // Everything below needs a valid session (unknown /api paths too: 401 before 404).
+    app.use('/api', requireSession(auth));
+    app.use('/api/auth', sessionRoutes(auth, cookie));
+  }
+
   app.use('/api/books', bookRoutes(db));
   app.use('/api/pupils', pupilRoutes(db));
   app.use('/api/reads', readRoutes(db));

@@ -10,6 +10,10 @@ export const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data duhet të j
 
 export const IdParam = z.object({ id: Id });
 
+// ---------- login ----------
+// Not tidied: spaces in a password count.
+export const LoginBody = z.object({ password: z.string().min(1).max(200) });
+
 // ---------- books ----------
 export const BookCreate = z.object({
   id: Id.optional(), // the frontend creates ids itself so the UI can update instantly
