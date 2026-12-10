@@ -11,7 +11,7 @@ export const testDb = (): Db => createPool(testDbUrl());
 
 // Empty every table and put the default settings back. Run before each test.
 export async function resetDb(db: Db): Promise<void> {
-  await db.query('TRUNCATE loans, reads, books, pupils, settings');
+  await db.query('TRUNCATE loans, reads, books, pupils, settings, sessions');
   await db.query('INSERT INTO settings (id) VALUES (1)');
 }
 
