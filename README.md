@@ -21,7 +21,7 @@ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. On every start the API applies any new migrations. On the very first start (a brand-new database) it also loads the sample class: 28 fictional pupils and 15 books. Clearing the data in the app is permanent: restarting doesn't bring the sample back (use `npm run seed` for that).
+Open **http://localhost:3000** and log in with the `TEACHER_PASSWORD` from your `.env`. Choose your own password there first: the one in `.env.example` is only for trying the app. The login lasts until the browser closes, and at most 12 hours. **Dil** in Settings logs out. On every start the API applies any new migrations. On the very first start (a brand-new database) it also loads the sample class: 28 fictional pupils and 15 books. Clearing the data in the app is permanent: restarting doesn't bring the sample back (use `npm run seed` for that).
 
 Check that it works:
 ```bash
@@ -31,7 +31,7 @@ curl http://localhost:3000/api/health     # {"status":"ok","db":"up"}
 Stop with `Ctrl+C` or `docker compose down`. The data stays in the `pgdata` volume; `docker compose down -v` deletes it.
 
 ## Environment variables
-Copy `.env.example` to `.env`. The defaults work as they are for local use.
+Copy `.env.example` to `.env`. The defaults work as they are for local use, but set your own `TEACHER_PASSWORD`. After changing `.env`, run `docker compose up -d` (a plain `restart` doesn't read `.env` again).
 
 | Variable | Example | Used by | Meaning |
 |---|---|---|---|
@@ -43,8 +43,12 @@ Copy `.env.example` to `.env`. The defaults work as they are for local use.
 | `PORT` | `3000` | api | HTTP port of the API and the frontend |
 | `CORS_ORIGIN` | `http://localhost:3000` | api | The only origin allowed to call the API from a browser |
 | `DB_HOST_PORT` | `5433` | db | Port on your machine for tools like pgAdmin (5433 avoids clashing with a local Postgres) |
+| `TEACHER_PASSWORD` | `ndrysho-kete-fjalekalim` | api | The teacher's login password, at least 8 characters. The API won't start without it |
+| `COOKIE_SECURE` | `false` | api | `true` only when the app is served over HTTPS (adds `Secure` to the session cookie) |
 
 `.env` is git-ignored: never commit it.
+
+**Security note:** the login protects the data on a network you share, but it isn't enough to put the app on the internet. Without HTTPS the password and the session cookie travel in clear text. See [SPEC-API.md §6](SPEC-API.md#6-out-of-scope-this-time).
 
 ## Tests
 With the containers running:
@@ -54,7 +58,7 @@ docker compose exec api npm run typecheck # tsc --noEmit
 ```
 The tests use the separate `lexojme_test` database, so they never touch the class data.
 
-A browser check proves that the frontend reads and writes through the API and that the data survives a page refresh. It drives headless Edge or Chrome, needs Node 22 on your machine and **replaces the class data with the sample class**:
+A browser check proves that the frontend reads and writes through the API and that the data survives a page refresh. It drives headless Edge or Chrome, needs Node 22 on your machine, reads `TEACHER_PASSWORD` from `.env` (it tests the login screen and logout too) and **replaces the class data with the sample class**:
 ```bash
 node scripts/e2e-browser.mjs "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 ```
@@ -69,11 +73,14 @@ node scripts/e2e-browser.mjs "C:\Program Files (x86)\Microsoft\Edge\Application\
 | Rebuild after changing `api/package.json` | `docker compose up --build` |
 
 ## Endpoints
-All under `/api`, JSON in and out. Inputs, responses and every error are in [SPEC-API.md §3](SPEC-API.md#3-endpoints).
+All under `/api`, JSON in and out. Inputs, responses and every error are in [SPEC-API.md §3](SPEC-API.md#3-endpoints). Every route except `/api/health` and `/api/auth/login` needs the session cookie from logging in, and answers 401 without it.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/api/health` | 200 when the database answers, 503 when it doesn't |
+| GET | `/api/health` | 200 when the database answers, 503 when it doesn't (no login needed) |
+| POST | `/api/auth/login` | Log in with `{ password }`; sets the session cookie (no login needed) |
+| POST | `/api/auth/logout` | Log out: ends the session |
+| GET | `/api/auth/me` | 200 when logged in, 401 when not |
 | GET | `/api/books` | List books with their reader count |
 | GET | `/api/books/:id` | One book |
 | POST | `/api/books` | Create a book (title must be unique, ignoring case and accents) |

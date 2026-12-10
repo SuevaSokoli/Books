@@ -5,8 +5,8 @@ Read this file first in every session, then [SPEC-API.md](SPEC-API.md) before to
 ## 1. Overview
 "Lexojmë!" is a reading chart for class 3B: Ms Dervishi marks which books each pupil has read, mostly from a tablet, in 10–20 seconds between lessons. The UI is entirely in Albanian; code, comments and docs are in English.
 - **Frontend** (`web/`): plain HTML/CSS/JS, no build step. Product and UI spec: `SPEC.md`.
-- **Backend** (`api/`): JSON API over PostgreSQL that stores pupils, books, reading records, loans and settings. API spec: `SPEC-API.md` (source of truth for endpoints, rules and acceptance criteria).
-- Open questions live in `SPEC-API.md` §8. Don't decide them in code; ask.
+- **Backend** (`api/`): JSON API over PostgreSQL that stores pupils, books, reading records, loans and settings, behind one teacher password (`TEACHER_PASSWORD`, session cookie). API spec: `SPEC-API.md` (source of truth for endpoints, rules and acceptance criteria).
+- Open questions live in `SPEC-API.md` §8 (none open since login was decided on 2026-12-10). Don't decide them in code; ask.
 
 ## 2. Tech stack
 | Concern | Choice | Why |
@@ -38,6 +38,7 @@ api/
     schemas.ts            every Zod schema
     normalize.ts          tidy(), titleKey(), dates — same rules as web/js/store.js
     cors.ts               allows only CORS_ORIGIN
+    auth.ts               session cookie helpers + requireSession middleware (login rules: services/auth.ts)
     routes/               HTTP only: parse input with Zod, call a service, send the status
     services/             business rules and transactions
     repositories/         SQL only, always with parameters
@@ -61,7 +62,8 @@ Run from the repo root (PowerShell or bash).
 | Startup (run by Compose) | `npm run db:setup`: migrations, plus the sample class on a brand-new database only |
 | Logs | `docker compose logs -f api` |
 | Load code changes into the running API | `docker compose restart api` (or `docker compose up --build` after changing `package.json`) |
-| Browser check (frontend ↔ API, refresh) | `node scripts/e2e-browser.mjs "<path to msedge.exe or chrome.exe>"` with the containers running (replaces the data with the sample class) |
+| Load `.env` changes (e.g. `TEACHER_PASSWORD`) | `docker compose up -d` (`restart` keeps the old environment) |
+| Browser check (login, frontend ↔ API, refresh, logout) | `node scripts/e2e-browser.mjs "<path to msedge.exe or chrome.exe>"` with the containers running (reads `TEACHER_PASSWORD` from `.env`; replaces the data with the sample class) |
 | Quality gate | `docker compose exec api npm run typecheck` and `docker compose exec api npm test`, both clean |
 
 ## 5. How we work (standard rules)
@@ -102,7 +104,9 @@ Also:
 - Secrets only in `.env`; `.env.example` holds safe local defaults.
 - Parameterized SQL only; constraints in the database (unique `title_key`, foreign keys, checks).
 - Clients get the error code and a short message; details stay in the server log.
-- No logins (out of scope), so the app must stay on a trusted network.
+- One teacher password (`TEACHER_PASSWORD` in `.env`, ≥ 8 characters); every `/api` route except health and login needs the session cookie (`HttpOnly`, `SameSite=Strict`, until the browser closes, ≤ 12 h). Only the token's SHA-256 is stored. Never log the password or tokens.
+- Login is not enough to go online: without HTTPS the password travels in clear text (SPEC-API §6). Use `COOKIE_SECURE=true` behind HTTPS.
+- Tests for AC1–AC13 call `createApp(db)` without `auth`; only `auth.test.ts` passes a password. `server.ts` must always pass `auth`.
 
 ## 9. Mistakes to avoid
 - Starting to write code before `SPEC-API.md` existed and was reviewed. Spec first, then stop for review.
