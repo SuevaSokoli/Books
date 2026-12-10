@@ -57,6 +57,9 @@
       }
       const err = new Error(`${method} ${path} → ${res.status} ${detail}`);
       err.status = res.status;
+      err.code = detail;
+      // The session is missing or over: the app shows the login screen (a wrong password is not this).
+      if (res.status === 401 && path !== '/auth/login') authListeners.forEach((fn) => fn());
       throw err;
     }
     return res.status === 204 ? null : res.json();
@@ -66,6 +69,7 @@
   let history = [];
   const listeners = new Set();
   const errorListeners = new Set();
+  const authListeners = new Set();
   const emit = () => listeners.forEach((fn) => fn(state));
 
   // Requests run one after another. After a failure the rest of the queue is skipped
@@ -84,7 +88,11 @@
       })
       .finally(() => {
         pending--;
-        if (pending === 0 && failed) resync();
+        if (pending === 0 && failed) {
+          // Not logged in: the login screen is already showing, and logging in reloads everything.
+          if (failed.status === 401) failed = null;
+          else resync();
+        }
       });
   }
 
@@ -97,8 +105,25 @@
       emit();
       errorListeners.forEach((fn) => fn('sync', reason));
     } catch (e) {
-      errorListeners.forEach((fn) => fn('offline', e));
+      if (e.status !== 401) errorListeners.forEach((fn) => fn('offline', e));
     }
+  }
+
+  // ---------- login (SPEC-API §3.0) ----------
+  // The session lives in an HttpOnly cookie the browser sends by itself; nothing is stored here.
+  async function login(password) {
+    await api('POST', '/auth/login', { password });
+  }
+
+  // Forget the class data in memory too, so nothing of it is left behind the login screen.
+  async function logout() {
+    await api('POST', '/auth/logout');
+    forget();
+  }
+
+  function forget() {
+    state = emptyState();
+    history = [];
   }
 
   // First load: the page shows nothing until the server answers.
@@ -434,6 +459,11 @@
     // fn(kind, error): kind 'sync' = a change was refused and the state was reloaded,
     // 'offline' = the server can't be reached.
     onError: (fn) => errorListeners.add(fn),
+    // fn() runs when the server answers 401: no session, or it ended.
+    onAuthRequired: (fn) => authListeners.add(fn),
+    login,
+    logout,
+    forget,
     undo,
     sel,
     addPupils,

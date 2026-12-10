@@ -1294,7 +1294,9 @@
           <p class="help">${t.loadDemoHelp}</p>`}
           <button type="button" class="btn btn-danger btn-block" data-action="clear-all" data-close>${t.clearAll}</button>
           <p class="help">${t.clearAllHelp}</p>
-        </div>`,
+        </div>
+        <hr class="sep">
+        <button type="button" class="btn btn-ghost btn-block" data-action="logout">${t.logout}</button>`,
     });
   }
 
@@ -1438,6 +1440,13 @@
       ui.toast(t.pupilRemoved(p.name), { undo: true });
     },
     settings: openSettings,
+    logout() {
+      ui.closeSheet(false);
+      store.logout().then(showLogin, (e) => {
+        // 401: the session had already ended and the login screen is showing anyway.
+        if (e.status !== 401) ui.toast(t.serverOffline, { warn: true });
+      });
+    },
     'lend-open-book'() {
       const p = currentPupil();
       if (p) openLendBook(p);
@@ -1499,6 +1508,11 @@
     if (!form) return;
     e.preventDefault();
     const kind = form.dataset.form;
+
+    if (kind === 'login') {
+      submitLogin(form);
+      return;
+    }
 
     if (kind === 'welcome' || kind === 'add-pupils') {
       const ta = form.querySelector('textarea[data-names]');
@@ -1651,7 +1665,7 @@
   );
 
   window.addEventListener('hashchange', () => {
-    if (!loaded) return; // still waiting for the server
+    if (!loaded || locked) return; // still waiting for the server, or the login screen is showing
     if (local.navKeepMode) {
       // We navigated into marking mode ourselves and already rendered it.
       local.navKeepMode = false;
@@ -1668,7 +1682,9 @@
   });
 
   let loaded = false; // nothing to draw until the server has answered once
+  let locked = false; // the login screen is showing (SPEC.md §3.6)
   store.subscribe(() => {
+    if (locked) return;
     loaded = true;
     render();
     if (local.mode) updateMarkUI();
@@ -1680,11 +1696,73 @@
   // The data lives on the server: show a short message until it arrives, and a retry button if it doesn't.
   function loadFromServer() {
     els.view.innerHTML = `<p class="load-state" role="status">${esc(t.loading)}</p>`;
-    store.init().catch(() => {
+    store.init().catch((e) => {
+      if (e.status === 401) return; // not logged in: showLogin() has already run
       els.view.innerHTML = `<div class="load-state" role="alert"><p>${esc(t.loadFailed)}</p>
         <button type="button" class="btn btn-primary" id="load-retry">${esc(t.loadRetry)}</button></div>`;
       document.getElementById('load-retry').addEventListener('click', loadFromServer);
     });
   }
+
+  // ---------------------------------------------------------------- login (SPEC.md Flow K)
+  // Replaces the whole screen, so no class data stays visible behind it. The URL hash is kept,
+  // so after logging in the app opens where it was.
+  function showLogin() {
+    if (locked) return;
+    locked = true;
+    loaded = false;
+    local.mode = null;
+    store.forget();
+    ui.closeSheet(false);
+    document.body.classList.remove('projecting', 'reporting');
+    els.banner.innerHTML = '';
+    els.top.innerHTML = '';
+    setBar('none');
+    els.view.innerHTML = `<section class="login">
+        <form data-form="login" class="welcome-card login-card stack" novalidate>
+          <div class="welcome-badge" aria-hidden="true">${icon.star}</div>
+          <h1>${esc(t.app)}</h1>
+          <p>${esc(t.loginIntro)}</p>
+          <div class="field">
+            <label for="login-pw">${esc(t.passwordLabel)}</label>
+            <input id="login-pw" name="password" type="password" autocomplete="current-password"
+                   maxlength="200" required aria-describedby="login-msg">
+            <p class="login-msg" id="login-msg" role="alert"></p>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">${esc(t.loginButton)}</button>
+        </form>
+      </section>`;
+    // Focus only with a mouse: on a tablet the keyboard would cover the screen (§5.17).
+    if (!window.matchMedia('(pointer: coarse)').matches) document.getElementById('login-pw').focus();
+  }
+
+  function submitLogin(form) {
+    const input = form.elements.password;
+    const button = form.querySelector('button[type="submit"]');
+    const msg = form.querySelector('.login-msg');
+    if (button.disabled) return; // already sending (double tap)
+    if (!input.value) {
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    button.textContent = t.loggingIn;
+    msg.textContent = '';
+    store
+      .login(input.value)
+      .then(() => {
+        locked = false;
+        loadFromServer();
+      })
+      .catch((e) => {
+        msg.textContent = e.status === 401 ? t.wrongPassword : e.status === 429 ? t.tooManyAttempts : t.loadFailed;
+        input.value = '';
+        input.focus();
+        button.disabled = false;
+        button.textContent = t.loginButton;
+      });
+  }
+
+  store.onAuthRequired(showLogin);
   loadFromServer();
 })();

@@ -98,6 +98,14 @@
     loadRetry: 'Provo përsëri',
     syncFailed: 'Ndryshimi i fundit nuk u ruajt. Po shihni të dhënat e ruajtura në server.',
     serverOffline: 'Serveri nuk përgjigjet: ndryshimet e fundit mund të mos jenë ruajtur.',
+    // Login (SPEC.md Flow K, §3.6)
+    loginIntro: 'Shkruani fjalëkalimin e mësueses për të vazhduar.',
+    passwordLabel: 'Fjalëkalimi',
+    loginButton: 'Hyr',
+    loggingIn: 'Duke hyrë…',
+    wrongPassword: 'Fjalëkalim i gabuar. Provoni përsëri.',
+    tooManyAttempts: 'Shumë përpjekje. Provoni përsëri pas 15 minutash.',
+    logout: 'Dil',
 
     // Child view (shelf)
     addBookTitle: 'Shto një libër që ka lexuar',

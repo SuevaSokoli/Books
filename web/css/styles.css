@@ -359,7 +359,7 @@ body[data-bar="none"] .toasts { bottom: calc(20px + env(safe-area-inset-bottom))
 .field-short input { max-width: 200px; }
 .help { font-size: 15px; color: var(--ink-soft); }
 .help-count { min-height: 1.5em; font-weight: 700; color: var(--ok); }
-input[type="text"], input[type="number"], textarea {
+input[type="text"], input[type="number"], input[type="password"], textarea {
   width: 100%; min-height: 52px; padding: 12px 16px;
   font: inherit; font-size: 18px; color: var(--ink);
   background: #fff; border: 2px solid var(--line-strong); border-radius: 14px;
@@ -438,6 +438,12 @@ input:focus, textarea:focus { outline: none; border-color: var(--primary); box-s
 .step-later .step-n { background: var(--paper-deep); color: var(--ink-soft); }
 .step-later h2 { margin-bottom: 4px; }
 .try-restore { font-size: 16px; }
+
+/* ---------- login (SPEC.md §3.6) ---------- */
+.login { max-width: 420px; margin: 8vh auto 0; }
+.login-card h1 { font-size: 30px; font-weight: 900; line-height: 1.2; }
+.login-card p { color: var(--ink-soft); }
+.login-card .login-msg { font-size: 15px; font-weight: 800; color: var(--primary); }
 .try-demo { text-align: center; margin: 24px 0 8px; display: grid; gap: 10px; justify-items: center; color: var(--ink-soft); }
 
 /* ---------- stub ---------- */
